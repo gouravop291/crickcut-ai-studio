@@ -33,12 +33,19 @@ function getActiveFx(cues: FxCue[], t: number): Record<string, number> {
 }
 
 function captionClass(cap: CaptionCue): string {
-  if (cap.style === 'hook') return 'bg-amber-500/95 text-slate-950 px-2.5 py-1 rounded-md shadow-lg text-sm font-black';
-  if (cap.style === 'tension') return 'text-slate-100 italic font-black tracking-wide text-base drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)]';
-  if (cap.style === 'impact') return 'text-amber-300 font-black tracking-tight text-2xl drop-shadow-[0_4px_14px_rgba(0,0,0,0.98)]';
-  if (cap.style === 'comeback')
-    return 'bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-500 bg-clip-text text-transparent font-black text-lg drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)]';
-  return 'bg-slate-950/85 border border-cyan-400/50 text-cyan-200 font-mono text-xs px-2.5 py-1 rounded-md';
+  if (cap.style === 'hook') {
+    return 'bg-amber-500 text-slate-950 px-3 py-1 rounded-md shadow-xl text-sm font-black tracking-wide uppercase';
+  }
+  if (cap.style === 'tension') {
+    return 'bg-black/45 backdrop-blur-[2px] px-2.5 py-1 rounded text-slate-100 italic font-black tracking-wide text-base uppercase drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)]';
+  }
+  if (cap.style === 'impact') {
+    return 'text-amber-300 font-black tracking-tight text-2xl uppercase drop-shadow-[0_4px_14px_rgba(0,0,0,0.98)]';
+  }
+  if (cap.style === 'comeback') {
+    return 'bg-black/55 border border-amber-400/60 px-3 py-1 rounded-lg text-amber-300 font-black text-base uppercase shadow-xl';
+  }
+  return 'bg-slate-950/90 border border-cyan-400/60 text-cyan-200 font-mono text-xs px-2.5 py-1 rounded-md uppercase';
 }
 
 function captionPosClass(pos: CaptionCue['position']): string {
@@ -67,6 +74,7 @@ export function PreviewPlayer({
   const stageRef = useRef<HTMLDivElement>(null);
   const demoCanvasRef = useRef<HTMLCanvasElement>(null);
   const [speedPreview, setSpeedPreview] = useState<0.5 | 1 | 1.25>(1);
+  const [videoReady, setVideoReady] = useState(false);
 
   const activeFx = getActiveFx(plan.fxCues, currentTime);
   const activeCaps = plan.captions.filter((c) => currentTime >= c.start && currentTime <= c.end);
@@ -79,22 +87,14 @@ export function PreviewPlayer({
   const punchAmt = activeFx.punch_zoom || 0;
   const slowAmt = activeFx.slowmo_dip || 0;
 
-  const shakeX = shakeAmt > 0 ? Math.sin(currentTime * 68) * 10 * shakeAmt : 0;
-  const shakeY = shakeAmt > 0 ? Math.cos(currentTime * 59) * 8 * shakeAmt : 0;
-  const zoom = 1 + punchAmt * 0.09 + darkAmt * 0.045 + slowAmt * 0.03;
+  // Gentle safe transform values (no CSS filter on <video> to avoid Android black-frame bug)
+  const shakeX = shakeAmt > 0 ? Math.sin(currentTime * 68) * 8 * shakeAmt : 0;
+  const shakeY = shakeAmt > 0 ? Math.cos(currentTime * 59) * 6 * shakeAmt : 0;
+  const zoom = 1 + punchAmt * 0.08 + darkAmt * 0.035 + slowAmt * 0.025;
 
-  const filterParts: string[] = [];
-  if (darkAmt > 0.05) {
-    filterParts.push(`saturate(${Math.max(0.25, 1 - darkAmt * 0.65).toFixed(2)})`);
-    filterParts.push(`brightness(${(1 - darkAmt * 0.24).toFixed(2)})`);
-    filterParts.push(`contrast(${(1 + darkAmt * 0.14).toFixed(2)})`);
-  }
-  if (goldAmt > 0.05) {
-    filterParts.push(`sepia(${(goldAmt * 0.26).toFixed(2)})`);
-    filterParts.push(`saturate(${(1 + goldAmt * 0.32).toFixed(2)})`);
-    filterParts.push(`contrast(${(1 + goldAmt * 0.12).toFixed(2)})`);
-  }
-  const filterCss = filterParts.join(' ');
+  useEffect(() => {
+    setVideoReady(false);
+  }, [videoUrl]);
 
   useEffect(() => {
     if (!isDemoMode || !demoCanvasRef.current) return;
@@ -115,7 +115,7 @@ export function PreviewPlayer({
         vid.playbackRate = clamped;
       }
     } catch {
-      // Ignore unsupported playbackRate clamping on older mobile browsers
+      // Ignore unsupported playbackRate clamping
     }
   }, [currentTime, plan.speedRamps, speedPreview, isDemoMode, videoRef]);
 
@@ -144,13 +144,13 @@ export function PreviewPlayer({
     <div className="space-y-3">
       <div
         ref={stageRef}
-        className="relative mx-auto w-full max-w-[320px] aspect-[9/16] rounded-3xl overflow-hidden bg-black border border-slate-700/80 shadow-2xl"
+        className="relative mx-auto w-full max-w-[320px] aspect-[9/16] rounded-3xl overflow-hidden bg-slate-950 border border-slate-700/80 shadow-2xl"
       >
         <div
-          className="absolute inset-0 will-change-transform"
+          className="absolute inset-0"
           style={{
             transform: `translate3d(${shakeX.toFixed(2)}px, ${shakeY.toFixed(2)}px, 0) scale(${zoom.toFixed(3)})`,
-            filter: filterCss || undefined,
+            transformOrigin: 'center center',
           }}
         >
           {isDemoMode || !videoUrl ? (
@@ -158,9 +158,26 @@ export function PreviewPlayer({
           ) : (
             <video
               ref={videoRef}
+              key={videoUrl}
               src={videoUrl}
               playsInline
-              className="w-full h-full object-cover"
+              webkit-playsinline="true"
+              preload="auto"
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                setVideoReady(true);
+                // Force first frame decode on Android Chrome so video never sits black
+                if (v.currentTime < 0.01 && v.duration > 0.2) {
+                  try {
+                    v.currentTime = Math.max(0.05, plan.trim.inSec);
+                  } catch {
+                    // ignore
+                  }
+                }
+              }}
+              onLoadedData={() => setVideoReady(true)}
+              onCanPlay={() => setVideoReady(true)}
+              className="w-full h-full object-cover bg-black"
               style={{
                 objectPosition: `${Math.round(plan.crop9x16.centerX * 100)}% ${Math.round(
                   plan.crop9x16.centerY * 100
@@ -170,33 +187,66 @@ export function PreviewPlayer({
           )}
         </div>
 
+        {/* Android-safe Color Grade Overlay (avoids black hardware video bug caused by CSS filter) */}
+        {darkAmt > 0.05 && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: `linear-gradient(180deg, rgba(15,23,42,${(darkAmt * 0.42).toFixed(2)}) 0%, rgba(2,6,23,${(
+                darkAmt * 0.34
+              ).toFixed(2)}) 100%)`,
+            }}
+          />
+        )}
+        {goldAmt > 0.05 && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: `radial-gradient(circle at 50% 42%, rgba(251,191,36,${(goldAmt * 0.22).toFixed(
+                2
+              )}) 0%, rgba(180,83,9,${(goldAmt * 0.14).toFixed(2)}) 65%, rgba(0,0,0,0) 100%)`,
+            }}
+          />
+        )}
+
+        {/* RGB Split ghost tint */}
         {rgbAmt > 0.08 && (
           <>
             <div
-              className="pointer-events-none absolute inset-0 mix-blend-screen bg-rose-500/20"
+              className="pointer-events-none absolute inset-0 bg-rose-500/15"
               style={{ transform: `translateX(${(rgbAmt * 7).toFixed(1)}px)` }}
             />
             <div
-              className="pointer-events-none absolute inset-0 mix-blend-screen bg-cyan-400/20"
+              className="pointer-events-none absolute inset-0 bg-cyan-400/15"
               style={{ transform: `translateX(${(-rgbAmt * 7).toFixed(1)}px)` }}
             />
           </>
         )}
 
+        {/* White Impact Flash */}
         {flashAmt > 0.05 && (
           <div
             className="pointer-events-none absolute inset-0 bg-white"
-            style={{ opacity: Math.min(0.85, flashAmt * 0.72) }}
+            style={{ opacity: Math.min(0.75, flashAmt * 0.65) }}
           />
         )}
 
+        {/* Subtle cinematic vignette */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{
-            background: 'radial-gradient(circle, rgba(0,0,0,0) 54%, rgba(0,0,0,0.68) 100%)',
+            background: 'radial-gradient(circle, rgba(0,0,0,0) 56%, rgba(0,0,0,0.58) 100%)',
           }}
         />
 
+        {/* Video loading hint */}
+        {!isDemoMode && videoUrl && !videoReady && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50 text-xs text-slate-200 font-semibold z-20">
+            Loading clip frame…
+          </div>
+        )}
+
+        {/* Floating Watermark */}
         {plan.watermark.enabled && (
           <div
             className={`pointer-events-none absolute z-20 ${cornerClass} ${
@@ -212,19 +262,20 @@ export function PreviewPlayer({
                 className="object-contain drop-shadow-lg"
               />
             ) : (
-              <span className="rounded-md bg-black/50 border border-amber-400/40 px-2 py-0.5 text-[10px] font-black tracking-widest text-amber-300 uppercase">
+              <span className="rounded-md bg-black/60 border border-amber-400/50 px-2 py-0.5 text-[10px] font-black tracking-widest text-amber-300 uppercase">
                 {plan.watermark.text || 'CRICKRUSH'}
               </span>
             )}
           </div>
         )}
 
+        {/* Kinetic Captions (always guaranteed crisp & visible) */}
         {activeCaps.map((cap) => (
           <div
             key={cap.id}
             className={`pointer-events-none absolute left-4 right-4 z-20 text-center flex flex-col items-center ${captionPosClass(
               cap.position
-            )} anim-${cap.animation}`}
+            )}`}
           >
             <span className={captionClass(cap)}>{cap.text}</span>
             {showSafeZone && cap.safeZoneConflict && (
@@ -237,7 +288,7 @@ export function PreviewPlayer({
 
         {showSafeZone && <SafeZoneOverlay />}
 
-        <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 rounded-full bg-black/60 border border-white/15 px-2.5 py-0.5 text-[10px] font-mono tabular-nums text-white">
+        <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 rounded-full bg-black/70 border border-white/20 px-2.5 py-0.5 text-[10px] font-mono tabular-nums text-white">
           {currentTime.toFixed(2)}s / {plan.trim.outSec.toFixed(2)}s
         </div>
       </div>

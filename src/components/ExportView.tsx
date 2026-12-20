@@ -7,6 +7,7 @@ interface ExportViewProps {
   onUpdateSources: (driveFolder: string, videoFilename: string, musicFilename: string) => void;
   onDownloadJson: () => void;
   onDownloadColabScript: () => void;
+  onDownloadNotebook: () => void;
   onCopyText: (text: string, label: string) => void;
   onOpenVault: () => void;
   onOpenSettings: () => void;
@@ -17,6 +18,7 @@ export function ExportView({
   onUpdateSources,
   onDownloadJson,
   onDownloadColabScript,
+  onDownloadNotebook,
   onCopyText,
   onOpenVault,
   onOpenSettings,
@@ -79,7 +81,7 @@ export function ExportView({
           </label>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
           <button
             type="button"
             onClick={onDownloadJson}
@@ -103,6 +105,14 @@ export function ExportView({
           >
             <FileCode2 className="w-4 h-4" />
             Download render_cricket_edit.py
+          </button>
+          <button
+            type="button"
+            onClick={onDownloadNotebook}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-bold text-xs py-2.5 px-3 transition"
+          >
+            <TerminalSquare className="w-4 h-4" />
+            Colab .ipynb
           </button>
         </div>
       </div>

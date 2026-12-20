@@ -33,6 +33,8 @@ import { AudioPreviewChain } from './utils/audioPreviewChain';
 import { extractSmartKeyframes, generateDemoKeyframes, grabCurrentVideoFrame } from './utils/frameExtractor';
 import { generatePresetTimeline } from './utils/fxPresets';
 import { generateColabPythonScript } from './utils/colabScriptTemplate';
+import { generateColabNotebookJson } from './utils/colabNotebookTemplate';
+import { buildAutoHighlightSegments, scanVideoMotion } from './utils/highlightScorer';
 import { parseAndValidateDirectorJson } from './utils/validatePlan';
 import { buildSmartRuleDirectorPlan, requestVisionDirectorPlan } from './services/directorService';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -91,6 +93,7 @@ function CrickCutStudio() {
   const [isAnalyzingVideo, setIsAnalyzingVideo] = useState(false);
   const [isAnalyzingMusic, setIsAnalyzingMusic] = useState(false);
   const [isExtractingFrames, setIsExtractingFrames] = useState(false);
+  const [isScanningMotion, setIsScanningMotion] = useState(false);
   const [isDirectorLoading, setIsDirectorLoading] = useState(false);
   const [directorError, setDirectorError] = useState<string | null>(null);
   const [lastRoutedVia, setLastRoutedVia] = useState('demo-director');
@@ -134,7 +137,10 @@ function CrickCutStudio() {
   }, [videoUrl, musicUrl, logoUrl]);
 
   useEffect(() => {
-    if (videoRef.current && videoUrl) audioChainRef.current?.attachVideoElement(videoRef.current);
+    if (videoRef.current && videoUrl) {
+      // Keep native video playback crisp and unblocked on Android Chrome
+      videoRef.current.muted = false;
+    }
   }, [videoUrl]);
 
   useEffect(() => {
@@ -175,6 +181,7 @@ function CrickCutStudio() {
             demoCrackFiredRef.current = true;
             audioChainRef.current.triggerDemoBatCrack();
             audioChainRef.current.triggerDemoKick(true);
+            audioChainRef.current.triggerSubBoom();
           }
           const beatIdx = plan.sync.beatTimesSec.findIndex((bt) => Math.abs(next - bt) < 0.045);
           if (beatIdx !== -1 && beatIdx !== lastDemoTickBeatRef.current) {
@@ -260,12 +267,30 @@ function CrickCutStudio() {
       const res = await analyzeClipBatCracks(file, sens);
       setVideoWaveform(res.waveform);
       const strongestHit = res.peaks[0]?.timeSec ?? Number((res.durationSec * 0.5).toFixed(2));
+      // Overpowered Auto-Cut: trim dead air around the best moment
+      const autoIn = Number(Math.max(0, strongestHit - 2.8).toFixed(2));
+      const autoOut = Number(Math.min(res.durationSec, Math.max(autoIn + 3.5, strongestHit + 3.4)).toFixed(2));
       const { fxCues, speedRamps } = generatePresetTimeline(
         plan.fxPreset,
         strongestHit,
         res.durationSec,
         plan.sync.beatTimesSec
       );
+      const autoDirector = buildSmartRuleDirectorPlan(
+        {
+          momentType: plan.directorMeta.momentType,
+          userHint: 'Auto-detected best cricket moment',
+          language: settings.defaultLanguage,
+          durationSec: res.durationSec,
+          mainHitSec: strongestHit,
+          batCrackPeaks: res.peaks,
+          musicBpm: plan.sources.musicBpm,
+          musicDropSec: plan.sync.musicDropSec,
+          keyframes: [],
+        },
+        plan.sync.beatTimesSec
+      );
+      const autoSegments = buildAutoHighlightSegments(res.peaks, res.waveform, res.durationSec);
       setPlan((prev) => ({
         ...prev,
         sources: {
@@ -273,16 +298,35 @@ function CrickCutStudio() {
           videoFilename: file.name,
           videoDurationSec: Number(res.durationSec.toFixed(2)),
         },
-        trim: { inSec: 0, outSec: Number(res.durationSec.toFixed(2)) },
+        trim: { inSec: autoIn, outSec: autoOut },
+        segments: autoSegments,
+        sfxEnabled: true,
         sync: {
           ...prev.sync,
           mainHitSec: strongestHit,
           batCrackPeaks: res.peaks,
           musicOffsetSec: Number((prev.sync.musicDropSec - strongestHit).toFixed(2)),
         },
+        directorMeta: {
+          ...prev.directorMeta,
+          hookText: autoDirector.hook_text,
+          titleSuggestion: autoDirector.title_suggestion,
+          editorNotes: autoDirector.editor_notes,
+          routedVia: 'auto-scene-cut',
+        },
+        captions: autoDirector.captions,
         fxCues,
         speedRamps,
       }));
+      setCurrentTime(autoIn);
+      setLastRoutedVia('auto-scene-cut');
+      if (videoRef.current) {
+        try {
+          videoRef.current.currentTime = autoIn;
+        } catch {
+          // ignore
+        }
+      }
       if (res.silent) {
         notify('Clip appears silent — use "Pin Playhead as Bat Hit" manually.', 'warning');
       } else if (res.durationSec > 120) {
@@ -661,6 +705,7 @@ function CrickCutStudio() {
                   isAnalyzingVideo={isAnalyzingVideo}
                   isAnalyzingMusic={isAnalyzingMusic}
                   isExtractingFrames={isExtractingFrames}
+                  isScanningMotion={isScanningMotion}
                   warningText={warningText}
                   demoBeatId={demoBeatId}
                   onSelectVideo={handleSelectVideo}
@@ -734,6 +779,35 @@ function CrickCutStudio() {
                     }))
                   }
                   onExtractKeyframes={() => void handleExtractKeyframes()}
+                  onScanMotion={() => {
+                    if (!videoUrl || isDemoMode) return;
+                    setIsScanningMotion(true);
+                    void scanVideoMotion(videoUrl, plan.sources.videoDurationSec)
+                      .then((motion) => {
+                        const segs = buildAutoHighlightSegments(
+                          plan.sync.batCrackPeaks,
+                          videoWaveform,
+                          plan.sources.videoDurationSec,
+                          motion
+                        );
+                        setPlan((prev) => ({
+                          ...prev,
+                          segments: segs,
+                          trim: segs[0] ? { inSec: segs[0].start, outSec: segs[0].end } : prev.trim,
+                        }));
+                        notify(`Motion scan done — ranked ${segs.length} highlight cut(s).`, 'success');
+                      })
+                      .catch(() => notify('Motion scan failed on this codec.', 'warning'))
+                      .finally(() => setIsScanningMotion(false));
+                  }}
+                  onToggleSegment={(segId) =>
+                    setPlan((prev) => ({
+                      ...prev,
+                      segments: (prev.segments || []).map((s) =>
+                        s.id === segId ? { ...s, included: !s.included } : s
+                      ),
+                    }))
+                  }
                   onDeleteKeyframe={(id) => setKeyframes((prev) => prev.filter((k) => k.id !== id))}
                   onGrabCurrentFrame={() => {
                     if (videoRef.current && !isDemoMode) {
@@ -816,6 +890,10 @@ function CrickCutStudio() {
                 onDownloadColabScript={() => {
                   downloadTextFile('render_cricket_edit.py', generateColabPythonScript(plan), 'text/x-python');
                   notify('Downloaded render_cricket_edit.py', 'success');
+                }}
+                onDownloadNotebook={() => {
+                  downloadTextFile('CrickCut_AI_Colab_Renderer.ipynb', generateColabNotebookJson(plan), 'application/x-ipynb+json');
+                  notify('Downloaded CrickCut_AI_Colab_Renderer.ipynb', 'success');
                 }}
                 onCopyText={handleCopyText}
                 onOpenVault={() => setVaultOpen(true)}

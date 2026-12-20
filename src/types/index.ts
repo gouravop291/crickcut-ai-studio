@@ -55,6 +55,17 @@ export interface FxCue {
   intensity: number;
 }
 
+export interface HighlightSegment {
+  id: string;
+  start: number;
+  end: number;
+  hitSec: number;
+  score: number;
+  label: string;
+  speed: number;
+  included: boolean;
+}
+
 export interface SpeedRamp {
   start: number;
   end: number;
@@ -148,6 +159,8 @@ export interface EditPlanV1 {
   };
   audioMaster: AudioMasterConfig;
   speedRamps: SpeedRamp[];
+  segments?: HighlightSegment[];
+  sfxEnabled?: boolean;
   fxPreset: FxPresetId;
   fxCues: FxCue[];
   captions: CaptionCue[];

@@ -198,6 +198,64 @@ export class AudioPreviewChain {
     }
   }
 
+
+  public triggerWhooshRiser(durationSec = 0.45): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    try {
+      const now = ctx.currentTime;
+      const len = Math.floor(ctx.sampleRate * durationSec);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * (i / len);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(280, now);
+      bp.frequency.exponentialRampToValueAtTime(3200, now + durationSec);
+      bp.Q.value = 1.6;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.02, now);
+      g.gain.exponentialRampToValueAtTime(0.32, now + durationSec * 0.92);
+      g.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+    } catch {
+      // ignore
+    }
+  }
+
+  public triggerSubBoom(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(115, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.55);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.85, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.6);
+    } catch {
+      // ignore
+    }
+  }
+
   public sampleLevels(): { overall: number; bass: number } {
     if (!this.analyser || !this.freqData) return { overall: 0, bass: 0 };
     try {

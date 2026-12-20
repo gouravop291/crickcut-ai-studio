@@ -29,6 +29,7 @@ interface MediaUploadViewProps {
   isAnalyzingVideo: boolean;
   isAnalyzingMusic: boolean;
   isExtractingFrames: boolean;
+  isScanningMotion: boolean;
   warningText: string | null;
   demoBeatId: DemoBeatId | null;
   onSelectVideo: (file: File) => void;
@@ -43,6 +44,8 @@ interface MediaUploadViewProps {
   onNudgeOffset: (deltaSec: number) => void;
   onResetSync: () => void;
   onExtractKeyframes: () => void;
+  onScanMotion: () => void;
+  onToggleSegment: (id: string) => void;
   onDeleteKeyframe: (id: string) => void;
   onGrabCurrentFrame: () => void;
   onUpdateTrim: (inSec: number, outSec: number) => void;
@@ -66,6 +69,7 @@ export function MediaUploadView({
   isAnalyzingVideo,
   isAnalyzingMusic,
   isExtractingFrames,
+  isScanningMotion,
   warningText,
   demoBeatId,
   onSelectVideo,
@@ -80,6 +84,8 @@ export function MediaUploadView({
   onNudgeOffset,
   onResetSync,
   onExtractKeyframes,
+  onScanMotion,
+  onToggleSegment,
   onDeleteKeyframe,
   onGrabCurrentFrame,
   onUpdateTrim,
@@ -354,6 +360,65 @@ export function MediaUploadView({
             })
           )}
         </div>
+      </div>
+
+      {/* v3 Auto-Cut Highlight Segments (Motion + Crack + Crowd Surge) */}
+      <div className="rounded-2xl bg-[#111622] border border-slate-800 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="text-sm font-semibold">Auto-Cut Highlight Scenes ({(plan.segments || []).filter((s) => s.included).length} active)</span>
+            <p className="text-[10px] text-slate-400">Multi-signal score: Bat crack + crowd roar + motion energy (drops dead air)</p>
+          </div>
+          <button
+            type="button"
+            disabled={isScanningMotion || isDemoMode}
+            onClick={onScanMotion}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 disabled:opacity-40 border border-cyan-500/40 text-cyan-200 font-semibold text-xs px-3 py-1.5 transition"
+          >
+            {isScanningMotion && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            Scan Motion + Auto-Cut
+          </button>
+        </div>
+
+        {(plan.segments || []).length === 0 ? (
+          <div className="text-xs text-slate-500 py-2">
+            Upload a match clip to automatically rank and cut the top highlight scenes.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {(plan.segments || []).map((seg) => (
+              <div
+                key={seg.id}
+                className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 transition ${
+                  seg.included ? 'bg-cyan-500/10 border-cyan-500/40' : 'bg-slate-900/60 border-slate-800 opacity-60'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSeek(seg.start)}
+                  className="text-left min-w-0 flex-1"
+                >
+                  <div className="text-xs font-semibold text-slate-100 truncate">
+                    {seg.label}{' '}
+                    <span className="font-mono text-[10px] text-amber-300">({seg.score}/100)</span>
+                  </div>
+                  <div className="text-[10px] font-mono tabular-nums text-cyan-300">
+                    {seg.start.toFixed(1)}s → {seg.end.toFixed(1)}s · hit {seg.hitSec.toFixed(1)}s
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleSegment(seg.id)}
+                  className={`rounded-lg px-2.5 py-1 text-[10px] font-semibold transition ${
+                    seg.included ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {seg.included ? 'Keep' : 'Skip'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="rounded-2xl bg-[#111622] border border-slate-800 p-4 space-y-2.5">
