@@ -1,0 +1,11 @@
+{
+  "name": "CrickCut AI",
+  "short_name": "CrickCut AI",
+  "description": "Cricket Auto-Edit Studio, Bat-Crack Sync & Colab Render Planner",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090C12",
+  "theme_color": "#090C12",
+  "orientation": "portrait-primary",
+  "icons": []
+}
