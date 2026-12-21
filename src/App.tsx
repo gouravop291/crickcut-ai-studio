@@ -243,9 +243,18 @@ function CrickCutStudio() {
 
     if (!isDemoMode && videoRef.current) {
       if (nextPlaying) {
-        void videoRef.current.play().catch(() => {
-          notify('Tap Play again to allow mobile media playback.', 'warning');
-          setIsPlaying(false);
+        const vid = videoRef.current;
+        if (vid.readyState === 0) vid.load();
+        void vid.play().catch((err: unknown) => {
+          // Fallback: retry muted so Android Chrome always starts video frames
+          vid.muted = true;
+          void vid.play().then(() => {
+            notify('Video playing muted — tap the Sound icon to unmute.', 'info');
+          }).catch((err2: unknown) => {
+            const msg = err2 instanceof Error ? `${err2.name}: ${err2.message}` : (err instanceof Error ? err.name : 'Unsupported codec');
+            notify(`Playback blocked (${msg}). Try an H.264 MP4 clip.`, 'error');
+            setIsPlaying(false);
+          });
         });
       } else {
         videoRef.current.pause();
