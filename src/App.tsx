@@ -127,25 +127,46 @@ function CrickCutStudio() {
     });
   }, []);
 
+  const latestUrlsRef = useRef<{ video: string | null; music: string | null; logo: string | null }>({
+    video: null,
+    music: null,
+    logo: null,
+  });
+  useEffect(() => {
+    latestUrlsRef.current = { video: videoUrl, music: musicUrl, logo: logoUrl };
+  }, [videoUrl, musicUrl, logoUrl]);
+
+  // Only revoke active object URLs & dispose AudioContext on TRUE component unmount
   useEffect(() => {
     return () => {
-      if (videoUrl) URL.revokeObjectURL(videoUrl);
-      if (musicUrl) URL.revokeObjectURL(musicUrl);
-      if (logoUrl) URL.revokeObjectURL(logoUrl);
+      if (latestUrlsRef.current.video) URL.revokeObjectURL(latestUrlsRef.current.video);
+      if (latestUrlsRef.current.music) URL.revokeObjectURL(latestUrlsRef.current.music);
+      if (latestUrlsRef.current.logo) URL.revokeObjectURL(latestUrlsRef.current.logo);
       audioChainRef.current?.dispose();
     };
-  }, [videoUrl, musicUrl, logoUrl]);
+  }, []);
 
   useEffect(() => {
     if (videoRef.current && videoUrl) {
-      // Keep native video playback crisp and unblocked on Android Chrome
       videoRef.current.muted = false;
+      try {
+        videoRef.current.volume = Math.max(0, Math.min(1, plan.sync.clipAudioGain));
+      } catch {
+        // Ignore volume clamping error on iOS/older Android
+      }
     }
-  }, [videoUrl]);
+  }, [videoUrl, plan.sync.clipAudioGain]);
 
   useEffect(() => {
-    if (musicAudioRef.current && musicUrl) audioChainRef.current?.attachMusicElement(musicAudioRef.current);
-  }, [musicUrl]);
+    if (musicAudioRef.current && musicUrl) {
+      musicAudioRef.current.muted = false;
+      try {
+        musicAudioRef.current.volume = Math.max(0, Math.min(1, plan.sync.musicAudioGain));
+      } catch {
+        // ignore
+      }
+    }
+  }, [musicUrl, plan.sync.musicAudioGain]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -345,12 +366,20 @@ function CrickCutStudio() {
 
   const handleSelectVideo = (file: File) => {
     setIsPlaying(false);
-    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    const prevUrl = videoUrl;
     const nextUrl = URL.createObjectURL(file);
     setVideoUrl(nextUrl);
     setVideoFile(file);
     setIsDemoMode(false);
     setCurrentTime(0);
+    setPlan((prev) => ({
+      ...prev,
+      sources: { ...prev.sources, videoFilename: file.name },
+    }));
+    notify(`Loaded clip: ${file.name} — scanning bat crack & sound…`, 'info');
+    if (prevUrl) {
+      window.setTimeout(() => URL.revokeObjectURL(prevUrl), 500);
+    }
 
     if (file.size > 150 * 1024 * 1024) {
       setWarningText(

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Crosshair, Shield, Maximize2, Gauge } from 'lucide-react';
+import { Play, Pause, Crosshair, Shield, Maximize2, Gauge, Volume2, VolumeX } from 'lucide-react';
 import type { CaptionCue, EditPlanV1, FxCue } from '../types';
 import { drawDemoMatchFrame } from '../data/demoScenario';
 import { SafeZoneOverlay } from './SafeZoneOverlay';
@@ -75,6 +75,8 @@ export function PreviewPlayer({
   const demoCanvasRef = useRef<HTMLCanvasElement>(null);
   const [speedPreview, setSpeedPreview] = useState<0.5 | 1 | 1.25>(1);
   const [videoReady, setVideoReady] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [isMuted, setIsMuted] = useState(false);
 
   const activeFx = getActiveFx(plan.fxCues, currentTime);
   const activeCaps = plan.captions.filter((c) => currentTime >= c.start && currentTime <= c.end);
@@ -94,6 +96,7 @@ export function PreviewPlayer({
 
   useEffect(() => {
     setVideoReady(false);
+    setVideoError(null);
   }, [videoUrl]);
 
   useEffect(() => {
@@ -161,7 +164,9 @@ export function PreviewPlayer({
               key={videoUrl}
               src={videoUrl}
               playsInline
+              muted={isMuted}
               webkit-playsinline="true"
+              onError={() => setVideoError('This video codec cannot play in browser. Convert to standard H.264 MP4 or export via Colab.')}
               preload="auto"
               onLoadedMetadata={(e) => {
                 const v = e.currentTarget;
@@ -242,7 +247,7 @@ export function PreviewPlayer({
         {/* Video loading hint */}
         {!isDemoMode && videoUrl && !videoReady && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50 text-xs text-slate-200 font-semibold z-20">
-            Loading clip frame…
+            {videoError ? <span className="px-4 text-center text-rose-300">{videoError}</span> : 'Loading clip frame…'}
           </div>
         )}
 
@@ -331,6 +336,22 @@ export function PreviewPlayer({
         >
           <Shield className="w-3.5 h-3.5" />
           Safe
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const next = !isMuted;
+            setIsMuted(next);
+            if (videoRef.current) videoRef.current.muted = next;
+          }}
+          className={`rounded-xl border p-2 transition ${
+            isMuted
+              ? 'bg-rose-500/20 border-rose-400 text-rose-200'
+              : 'bg-slate-800 border-slate-700 text-emerald-300'
+          }`}
+          title={isMuted ? 'Unmute clip sound' : 'Mute clip sound'}
+        >
+          {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
         </button>
         <button
           type="button"

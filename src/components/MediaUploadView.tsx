@@ -119,25 +119,23 @@ export function MediaUploadView({
           <div className="text-xs text-slate-400 truncate">
             {plan.sources.videoFilename}
           </div>
-          <input
-            ref={videoInputRef}
-            type="file"
-            accept="video/*"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) onSelectVideo(f);
-              e.target.value = '';
-            }}
-          />
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => videoInputRef.current?.click()}
-              className="flex-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs py-2.5 px-3 transition"
+            <label
+              className="flex-1 text-center cursor-pointer rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs py-2.5 px-3 transition"
             >
               {isAnalyzingVideo ? 'Analyzing...' : 'Select Video'}
-            </button>
+              <input
+                ref={videoInputRef}
+                type="file"
+                accept="video/*,.mp4,.mov,.webm,.mkv,.m4v"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onSelectVideo(f);
+                  e.target.value = '';
+                }}
+              />
+            </label>
             <button
               type="button"
               onClick={onLoadDemo}
@@ -162,25 +160,23 @@ export function MediaUploadView({
           <div className="text-xs text-slate-400 truncate">
             {plan.sources.musicFilename}
           </div>
-          <input
-            ref={musicInputRef}
-            type="file"
-            accept="audio/*"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) onSelectMusic(f);
-              e.target.value = '';
-            }}
-          />
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => musicInputRef.current?.click()}
-              className="flex-1 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-semibold text-xs py-2.5 px-3 transition"
+            <label
+              className="flex-1 text-center cursor-pointer rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-semibold text-xs py-2.5 px-3 transition"
             >
               {isAnalyzingMusic ? 'Finding Drop...' : 'Upload Audio'}
-            </button>
+              <input
+                ref={musicInputRef}
+                type="file"
+                accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onSelectMusic(f);
+                  e.target.value = '';
+                }}
+              />
+            </label>
             <input
               ref={logoInputRef}
               type="file"
